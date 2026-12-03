@@ -6,8 +6,10 @@ uniform mat4 modelMatrix;
 // Here we could give a name to attribute 0
 // from our vertex attribute array.
 // layout(location = 0) in vec3 position;
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 instanceOffset;
 
-in vec3 position;
+// in vec3 position;
 in vec3 color;
 in vec2 texCoords;
 

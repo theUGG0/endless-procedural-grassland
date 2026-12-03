@@ -3,6 +3,7 @@
 #include "TerrainChunk.h"
 
 #include <iostream>
+#include <cmath>
 #include <stack>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,10 @@ const float SCREEN_HEIGHT = 480;
 bool SHOW_TERRAIN_POLYGONS = false;
 const int CHUNK_VIEW_DISTANCE = 12;
 const int SIZE_OF_CHUNK = 100.0;
+//---------- Forward Declarations ----------//
+void drawCube();
+// void drawGrassBlade(float x, float y, float z);
+void drawGrassBlade();
 
 // Load shaders in
 #define GLSL(src) #src
@@ -43,6 +48,11 @@ shader_prog terrainShader(
 
 std::unordered_map<glm::ivec2, GLuint> chunkVAOMap; // Store Chunks by X and Y chunk coords
 int chunkIndexCount; // Stores index count for 1 chunk
+shader_prog grass_shader(ADD_ROOT("shaders/grass.vert.glsl"),
+                   ADD_ROOT("shaders/grass.frag.glsl"));
+GLuint cubeVAO;
+GLuint grassBladeVAO;
+GLuint instanceVBO;
 
 Camera mainCamera(
     perspective(radians(90.0f), SCREEN_WIDTH/SCREEN_HEIGHT, 0.1f, 3000.0f), // Projection
@@ -99,6 +109,97 @@ static void processInput(GLFWwindow* win, float delta_time) {
     mainCamera.move(glm::vec3(1.0 * moveSpeed, 0.0, 0.0));
   }
 }
+
+static void render(GLFWwindow *window) {
+  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  
+  // Render a simple cube for testing
+  // drawCube();  
+  glUseProgram(grass_shader);
+  drawGrassBlade();
+}
+
+
+// creating equilateral triangle so it should look better in larger quantities
+void createGrassInstances() {
+  // random offsets for now
+  // TODO: make them appear random i guess and make them procedurally generate
+  const GLfloat offsets[] = {
+    -3.0f, 0.0f, -5.0f,
+    0.0f, 0.0f, -5.0f,
+    3.0f, 0.0f, -5.0f,
+    -1.5f, 0.0f, -8.0f,
+    1.5f, 0.0f, -8.0f
+  };
+
+  glBindVertexArray(grassBladeVAO);
+
+  glGenBuffers(1, &instanceVBO);
+  glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
+  glBufferData(GL_ARRAY_BUFFER, sizeof(offsets), offsets, GL_STATIC_DRAW);
+
+  glEnableVertexAttribArray(1);//enable instanceOffset
+  glVertexAttribPointer(1,3,GL_FLOAT, GL_FALSE, 3* sizeof(GLfloat), nullptr);// describing how to read attribute
+  glVertexAttribDivisor(1,1);//advance once per blade
+
+  glBindVertexArray(0);// unbind VAO
+
+}
+
+GLuint createGrassBlade() {
+
+  GLfloat vertices[] = {
+      0.0f, -1.0f, 0.0f,
+      0.0f, 1.0f, 0.0f,
+      0.33f, -1.0f, 0.0f,
+      0.33f,1.0f, 0.0f,
+      0.66f, -1.0f, 0.0f,
+      0.66f, 1.0f, 0.0f,
+      0.83f, -1.0f, 0.0f,
+      0.83f, 1.0f, 0.0f,
+      0.9f, -1.0f, 0.0f,
+      0.9f, 1.0f, 0.0f,
+      1.0f, 0.0f, 0.0f
+  };
+
+  GLubyte indices[] = {
+    // front
+    0,1,2,
+    2,1,3,
+    2,3,4,
+    4,3,5,
+    4,5,6,
+    6,5,7,
+    6,7,8,
+    8,7,9,
+    8,9,10,
+    // back
+    0,2,1,
+    2,3,1,
+    2,4,3,
+    4,5,3,
+    4,6,5,
+    6,7,5,
+    6,8,7,
+    8,9,7,
+    8,10,9
+  };
+
+  GLuint vertexArrayHandle;
+  glGenVertexArrays(1, &vertexArrayHandle);
+  glBindVertexArray(vertexArrayHandle);
+
+  // Store per vertex data and send it to the shader
+  grass_shader.attribute3fv("position", vertices, 33);
+
+  // Store index data in the buffer
+  GLuint vboHandle;
+  glGenBuffers(1, &vboHandle);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboHandle);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+  
+  return vertexArrayHandle;
+};
 
 // NOTE: Remove this afterwards
 // create a chunk for testing
@@ -200,6 +301,12 @@ void updateChunks() {
 
 }
 
+void drawGrassBlade() {
+    grass_shader.uniformMatrix4fv("modelMatrix", mat4(1.0f));
+    glBindVertexArray(grassBladeVAO);
+    glDrawElementsInstanced(GL_TRIANGLES, 54, GL_UNSIGNED_BYTE, nullptr, 5);// 5 is number of blades
+}
+
 int main(void) {
   GLFWwindow *window;
 
@@ -242,6 +349,14 @@ int main(void) {
   // Init scene (test chunks)
   updateChunks();
 
+  grass_shader.use();
+  shader.use();
+
+  // Init scene (test cube)
+  // cubeVAO = createCube();
+  grassBladeVAO = createGrassBlade();
+  // creates insctances
+  createGrassInstances();
 
   float lastFrameTime = 0.0f;
   while (!glfwWindowShouldClose(window)) {
@@ -261,7 +376,19 @@ int main(void) {
     terrainShader.uniformMatrix4fv("projectionMatrix", mainCamera.getProjection());
     terrainShader.uniformMatrix4fv("viewMatrix", mainCamera.getView());
     
+    glUseProgram(shader);
+    shader.uniformMatrix4fv("projectionMatrix", mainCamera.getProjection());
+    shader.uniformMatrix4fv("viewMatrix", mainCamera.getView());
+    glUseProgram(grass_shader);
 
+      // TODO: figure out proper way to set these values?
+    grass_shader.uniform1f("baseHeight", 1.8f);
+    grass_shader.uniform1f("baseWidth", 0.05f);
+    grass_shader.uniform1f("baseTilt", 0.5f);
+    grass_shader.uniform1f("baseBend", 0.25f);
+
+    grass_shader.uniformMatrix4fv("projectionMatrix", mainCamera.getProjection());
+    grass_shader.uniformMatrix4fv("viewMatrix", mainCamera.getView());
     render(window);
 
     glfwSwapBuffers(window);

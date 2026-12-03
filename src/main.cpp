@@ -1,6 +1,8 @@
 #include "shader_util.h"
 #include "Camera.h"
+#include "TerrainChunk.h"
 
+#include <iostream>
 #include <cmath>
 #include <stack>
 #include <stdio.h>
@@ -9,13 +11,21 @@
 #include <GL/glew.h>
 
 #include <GLFW/glfw3.h>
+#include <glm/gtx/hash.hpp>
 #include <glm/glm.hpp>
+
+#include <unordered_map>
 
 using namespace glm;
 
+// Window Constants
 const float SCREEN_WIDTH = 640;
 const float SCREEN_HEIGHT = 480;
 
+// Terrain variables
+bool SHOW_TERRAIN_POLYGONS = false;
+const int CHUNK_VIEW_DISTANCE = 12;
+const int SIZE_OF_CHUNK = 100.0;
 //---------- Forward Declarations ----------//
 void drawCube();
 // void drawGrassBlade(float x, float y, float z);
@@ -25,8 +35,19 @@ void drawGrassBlade();
 #define GLSL(src) #src
 #define CONCAT_PATHS(A, B) A "/" B
 #define ADD_ROOT(B) CONCAT_PATHS(PROJ_ROOT_PATH, B)
+
+//----------------- Shaders ----------------//
 shader_prog shader(ADD_ROOT("shaders/basic.vert.glsl"),
                    ADD_ROOT("shaders/basic.frag.glsl"));
+shader_prog terrainShader(
+    ADD_ROOT("shaders/terrain.vert"),
+    ADD_ROOT("shaders/terrain.frag"),
+    ADD_ROOT("shaders/terrain.tesc"),
+    ADD_ROOT("shaders/terrain.tese")
+);
+
+std::unordered_map<glm::ivec2, GLuint> chunkVAOMap; // Store Chunks by X and Y chunk coords
+int chunkIndexCount; // Stores index count for 1 chunk
 shader_prog grass_shader(ADD_ROOT("shaders/grass.vert.glsl"),
                    ADD_ROOT("shaders/grass.frag.glsl"));
 GLuint cubeVAO;
@@ -34,8 +55,8 @@ GLuint grassBladeVAO;
 GLuint instanceVBO;
 
 Camera mainCamera(
-    perspective(radians(120.0f), SCREEN_WIDTH/SCREEN_HEIGHT, 0.1f, 100.0f), // Projection
-    vec3(0.0, 0.0, 0.0) // Position
+    perspective(radians(90.0f), SCREEN_WIDTH/SCREEN_HEIGHT, 0.1f, 3000.0f), // Projection
+    vec3(0.0, 10.0, 0.0) // Position
 );
 
 static void error_callback(int error, const char *description) {
@@ -47,6 +68,8 @@ static void error_callback(int error, const char *description) {
 static void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
   if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
     glfwSetWindowShouldClose(window, GL_TRUE);
+  else if (key == GLFW_KEY_T && action == GLFW_PRESS)
+    SHOW_TERRAIN_POLYGONS = !SHOW_TERRAIN_POLYGONS; // toggle tessellation showcase
 }
 
 double mousePosX = 0.0;
@@ -66,12 +89,12 @@ static void cursor_callback(GLFWwindow *window, double new_pos_x, double new_pos
   mousePosY = new_pos_y;
 }
 
-// Process input with delta time. Using OS KeyCallbacks behaves like typing
-// which is not ideal for movement, as pressing a key would wait a bit before it starts repeating
-static void processInput(GLFWwindow* win, float deltaTime) {
-  float moveSpeed = 0.1f;
+// Process input with delta time. Using OS KeyCallbacks behaves
+// like typing so we dont want that for movement
+static void processInput(GLFWwindow* win, float delta_time) {
+  float moveSpeed = 10000.0f * delta_time;
   if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
-    moveSpeed = 2.0f;
+    moveSpeed = 60.0f * delta_time;
   }
   if (glfwGetKey(win, GLFW_KEY_W) == GLFW_PRESS) {
     mainCamera.move(glm::vec3(0.0, 0.0, -1.0 * moveSpeed));
@@ -179,77 +202,103 @@ GLuint createGrassBlade() {
 };
 
 // NOTE: Remove this afterwards
-// create a cube for testing
-GLuint createCube() {
-  float s = 2.0;
-
-  GLfloat vertices[] = {
-      -s, -s,  s,
-       s, -s,  s,
-       s,  s,  s,
-      -s,  s,  s,
-      -s, -s, -s,
-       s, -s, -s,
-       s,  s, -s,
-      -s,  s, -s,
-  };
-
-  GLubyte indices[] = {
-      // Front
-      0, 1, 2,
-      0, 2, 3,
-
-      // Back
-      4, 7, 6,
-      4, 6, 5,
-
-      // Bottom
-      4, 5, 1,
-      4, 1, 0,
-
-      // Top
-      3, 2, 6,
-      3, 6, 7,
-
-      // Left
-      4, 0, 3,
-      4, 3, 7,
-
-      // Right
-      1, 5, 6,
-      1, 6, 2,
-  };
-
-
+// create a chunk for testing
+GLuint createChunk(glm::vec3 pos) {
+  TerrainChunk testChunk {pos, SIZE_OF_CHUNK, 20};
+  chunkIndexCount = testChunk.indices.size();
   
-
   GLuint vertexArrayHandle;
   glGenVertexArrays(1, &vertexArrayHandle);
   glBindVertexArray(vertexArrayHandle);
 
   // Store per vertex data and send it to the shader
-  shader.attribute3fv("position", vertices, 24);
-
+  terrainShader.attribute3fv("position", &testChunk.vertices.position[0][0], testChunk.vertices.position.size() * 3);
+  
   // Store index data in the buffer
   GLuint vboHandle;
   glGenBuffers(1, &vboHandle);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboHandle);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
-
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, testChunk.indices.size() * sizeof(testChunk.indices[0]), testChunk.indices.data(), GL_STATIC_DRAW);
+  
   return vertexArrayHandle;
 }
 
-void drawCube() {
-  std::stack<mat4> ms;
-  ms.push(mat4(1.0));
+void drawChunk(glm::ivec2 chunk_pos, bool showcase_tessellation = false) {
+    std::stack<mat4> ms;
+    ms.push(mat4(1.0));
 
-  // Cube stack
-  ms.push(ms.top());
-    ms.top() = glm::translate(ms.top(), vec3(0.0, 0.0, -5.0));
-    shader.uniformMatrix4fv("modelMatrix", ms.top());
-    glBindVertexArray(cubeVAO);
-    glDrawElements(GL_TRIANGLES, 36, GL_UNSIGNED_BYTE, 0);
-  ms.pop();
+    // Cube stack
+    ms.push(ms.top());
+      ms.top() = glm::translate(ms.top(), vec3(0.0, 0.0, -5.0));
+      terrainShader.uniformMatrix4fv("modelMatrix", ms.top());
+      
+      // ENABLE/DISABLE Tessellation showcase
+      if (showcase_tessellation) {
+        terrainShader.uniform3f("lineColor", 0.0, 1.0, 0.0);
+      } else {
+        terrainShader.uniform3f("lineColor", 0.0, 0.0, 0.0);  
+      }
+      
+      glBindVertexArray(chunkVAOMap[chunk_pos]);
+      glDrawElements(GL_PATCHES, chunkIndexCount, GL_UNSIGNED_INT, 0);
+    ms.pop();
+}
+
+static void render(GLFWwindow *window) {
+  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  glm::vec3 camPos = mainCamera.getPosition();
+
+  
+  // Render generated chunks
+  for (int chunkX = -CHUNK_VIEW_DISTANCE; chunkX <= CHUNK_VIEW_DISTANCE; chunkX++) {
+      for (int chunkZ = -CHUNK_VIEW_DISTANCE; chunkZ <= CHUNK_VIEW_DISTANCE; chunkZ++) {
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.0f, 1.0f);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+        glm::ivec2 cameraChunkCoords = glm::vec2(static_cast<int>(camPos.x / SIZE_OF_CHUNK), static_cast<int>(camPos.z / SIZE_OF_CHUNK));        
+        glm::ivec2 chunkPos = glm::ivec2(chunkX + cameraChunkCoords[0], chunkZ + cameraChunkCoords[1]);
+        
+        
+        drawChunk(chunkPos);  
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        if (SHOW_TERRAIN_POLYGONS) {
+          glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+          drawChunk(chunkPos, SHOW_TERRAIN_POLYGONS);
+        }
+    }
+  }
+}
+
+// Generates AMOUNT OF CHUNKS from camera pos
+void updateChunks() {
+    glm::vec3 camPos = mainCamera.getPosition();
+    glm::ivec2 cameraChunkCoords = glm::vec2(floor(camPos.x / SIZE_OF_CHUNK), floor(camPos.z / SIZE_OF_CHUNK));
+
+    for (int chunkX = -CHUNK_VIEW_DISTANCE; chunkX <= CHUNK_VIEW_DISTANCE; chunkX++) {
+        for (int chunkZ = -CHUNK_VIEW_DISTANCE; chunkZ <= CHUNK_VIEW_DISTANCE; chunkZ++) {
+          
+            glm::ivec2 chunkPos = cameraChunkCoords + glm::ivec2(chunkX, chunkZ);
+
+            // If chunk does not exist, create it
+            if (chunkVAOMap.find(chunkPos) == chunkVAOMap.end()) {
+                glm::ivec2 chunkWorldPos = glm::vec2(chunkPos[0] * SIZE_OF_CHUNK, chunkPos[1] * SIZE_OF_CHUNK);
+                chunkVAOMap[chunkPos] = createChunk(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
+            }            
+        }
+    }
+    
+    // Loop over each chunk and check if it still needs to exist
+    for (auto it = chunkVAOMap.begin(); it != chunkVAOMap.end();) {
+        glm::ivec2 chunkPos = it->first;
+        GLuint chunkVAO = it->second;
+        glm::ivec2 chunkDistance = glm::abs(cameraChunkCoords - chunkPos);
+        if ( chunkDistance[0] > (CHUNK_VIEW_DISTANCE + 1) || chunkDistance[1] > (CHUNK_VIEW_DISTANCE + 1)) {
+            glDeleteVertexArrays(1, &chunkVAO);
+            it = chunkVAOMap.erase(it); // If something was deleted, keep going from there
+        } else { ++it; } // If nothing was deleted keep going as normal
+    }
+
 }
 
 void drawGrassBlade() {
@@ -266,9 +315,8 @@ int main(void) {
   if (!glfwInit())
     exit(EXIT_FAILURE);
 
-
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
   glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
@@ -279,6 +327,8 @@ int main(void) {
     exit(EXIT_FAILURE);
   }
 
+  // GLFW setup
+  glfwSwapInterval(1); // Vsync
   glfwMakeContextCurrent(window);
   glewExperimental = GL_TRUE;
   glewInit();
@@ -286,6 +336,18 @@ int main(void) {
   glfwSetKeyCallback(window, key_callback);
   glfwSetCursorPosCallback(window, cursor_callback);
   glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED); // Captures cursor
+
+  // OpenGL settings
+  glEnable(GL_DEPTH_TEST);
+  glEnable(GL_CULL_FACE);
+  glCullFace(GL_BACK);
+  glClearColor(0.38f, 0.667f, 1.0f, 1.0f); // Background color is a nice blue
+
+  terrainShader.use();
+  glPatchParameteri(GL_PATCH_VERTICES, 4);
+  
+  // Init scene (test chunks)
+  updateChunks();
 
   grass_shader.use();
   shader.use();
@@ -302,10 +364,18 @@ int main(void) {
     // Delta Time for frames
     float currentFrame = static_cast<float>(glfwGetTime());
     float deltaTime = currentFrame - lastFrameTime;
+    lastFrameTime = currentFrame;
+    std::cout << "FPS:" << (1.0f / deltaTime) << '\n'; 
 
-    processInput(window, deltaTime);
+    processInput(window, deltaTime);    
+
+    // Chunk generation delete/generate logic
+    updateChunks();
     
     // Give the shader our camera data before rendering
+    terrainShader.uniformMatrix4fv("projectionMatrix", mainCamera.getProjection());
+    terrainShader.uniformMatrix4fv("viewMatrix", mainCamera.getView());
+    
     glUseProgram(shader);
     shader.uniformMatrix4fv("projectionMatrix", mainCamera.getProjection());
     shader.uniformMatrix4fv("viewMatrix", mainCamera.getView());

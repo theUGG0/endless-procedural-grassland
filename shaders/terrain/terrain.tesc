@@ -1,4 +1,4 @@
-#version 460 core
+#version 410 core
 
 // Based on this video
 // https://www.youtube.com/watch?v=21gfE-zUym8&t

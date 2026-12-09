@@ -3,6 +3,7 @@
 #include "TerrainChunk.h"
 #include "ObjLoader.h"
 
+#include <glm/geometric.hpp>
 #include <iostream>
 #include <stack>
 #include <stdio.h>
@@ -26,6 +27,15 @@ const float SCREEN_HEIGHT = 480;
 bool SHOW_TERRAIN_POLYGONS = false;
 const int CHUNK_VIEW_DISTANCE = 24;
 const int SIZE_OF_CHUNK = 100.0;
+
+
+// Camera variables
+bool WALKING_CAM_ACTIVE = true;
+const float GRAVITY = -9.8;
+const float CAMERA_HEIGHT = 1.0; // How "tall" the camera is
+glm::vec3 cameraVelocity = glm::vec3(0.0, 0.0, 0.0);
+bool onGround = false;
+
 //---------- Forward Declarations ----------//
 void drawCube();
 // void drawGrassBlade(float x, float y, float z);
@@ -73,7 +83,9 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
     glfwSetWindowShouldClose(window, GL_TRUE);
   else if (key == GLFW_KEY_T && action == GLFW_PRESS)
     SHOW_TERRAIN_POLYGONS = !SHOW_TERRAIN_POLYGONS; // toggle tessellation showcase
-}
+  else if (key == GLFW_KEY_V && action == GLFW_PRESS)
+    WALKING_CAM_ACTIVE = !WALKING_CAM_ACTIVE; // Toggle walk cam
+} 
 
 double mousePosX = 0.0;
 double mousePosY = 0.0;
@@ -94,7 +106,7 @@ static void cursor_callback(GLFWwindow *window, double new_pos_x, double new_pos
 
 // Process input with delta time. Using OS KeyCallbacks behaves
 // like typing so we dont want that for movement
-static void processInput(GLFWwindow* win, float delta_time) {
+static void processFly(GLFWwindow* win, float delta_time) {
   float moveSpeed = 50.0f * delta_time;
   if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
     moveSpeed *= 2.0;
@@ -111,6 +123,73 @@ static void processInput(GLFWwindow* win, float delta_time) {
   if (glfwGetKey(win, GLFW_KEY_D) == GLFW_PRESS) {
     mainCamera.move(glm::vec3(1.0 * moveSpeed, 0.0, 0.0));
   }
+}
+
+//Process Fly, but with gravity and collision check against ground
+static void processWalk(GLFWwindow* win, float delta_time) {
+    float acceleration = 30.0f;
+    float maxSpeed = 20.0f;
+    float jumpSpeed = 5.0f;
+    float friction = 20.0f;
+    glm::vec3 direction = glm::vec3(0.0);
+    
+
+    if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
+        acceleration *= 2.0;
+        maxSpeed *= 2.0;
+    }
+
+    glm::vec3 originalForward = mainCamera.getForward();
+    glm::vec3 forward = glm::normalize(glm::vec3(originalForward.x, 0.0, originalForward.z)); // Scrap the Y, so we cant fly
+    glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0, 1.0, 0.0)));
+    
+    if (glfwGetKey(win, GLFW_KEY_W) == GLFW_PRESS) direction += forward;
+    if (glfwGetKey(win, GLFW_KEY_S) == GLFW_PRESS) direction -= forward;
+    if (glfwGetKey(win, GLFW_KEY_D) == GLFW_PRESS) direction += right;
+    if (glfwGetKey(win, GLFW_KEY_A) == GLFW_PRESS) direction -= right;
+    if (glm::length(direction) > 0.0f) direction = glm::normalize(direction);
+
+    bool hasInput = 0.0f < glm::length(direction);
+    if (onGround) {
+      
+      // Calculate new cameraVelocity
+      glm::vec3 horizontalVelocity = glm::vec3(cameraVelocity.x, 0.0, cameraVelocity.z);
+      horizontalVelocity += direction * acceleration * delta_time; 
+    
+      // Dont go over speed limit
+      if (glm::length(horizontalVelocity) >= maxSpeed)
+        horizontalVelocity = glm::normalize(horizontalVelocity) * maxSpeed;
+      // Add friction to the movement to make it less glidy
+      horizontalVelocity *= std::max(0.0f, 1.0f - (hasInput ? friction * 0.3f : friction) * delta_time);
+
+      // If on the ground, add the movement
+      cameraVelocity.x = horizontalVelocity.x;
+      cameraVelocity.z = horizontalVelocity.z;
+
+      // Jump
+      if (glfwGetKey(win, GLFW_KEY_SPACE) == GLFW_PRESS) {
+          cameraVelocity.y = jumpSpeed;
+          onGround = false;
+      }
+    }
+
+    cameraVelocity.y += GRAVITY * delta_time;
+
+    std::cout << glm::length(glm::vec2(cameraVelocity.x, cameraVelocity.z)) << std::endl;
+    
+    glm::vec3 newPos = mainCamera.getPosition() + cameraVelocity * delta_time;
+
+    float groundY = 0.0 + CAMERA_HEIGHT;
+    if (newPos.y <= groundY) {
+      newPos.y = groundY;
+      if (cameraVelocity.y < 0.0f) cameraVelocity.y = 0.0f;
+      onGround = true;
+    } else {
+      onGround = false;
+    }
+    
+    // Move camera
+    mainCamera.lookAt(newPos, newPos + originalForward, glm::vec3(0.0, 1.0, 0.0));
 }
 
 // creating equilateral triangle so it should look better in larger quantities
@@ -333,8 +412,13 @@ int main(void) {
     lastFrameTime = currentFrame;
     std::cout << "FPS:" << (1.0f / deltaTime) << '\n'; 
 
-    processInput(window, deltaTime);    
-
+    if (!WALKING_CAM_ACTIVE) {
+      processFly(window, deltaTime);    
+    } else {
+      processWalk(window, deltaTime);
+    }
+    
+    
     // Chunk generation delete/generate logic
     updateChunks();
     

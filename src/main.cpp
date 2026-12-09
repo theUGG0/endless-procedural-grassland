@@ -1,9 +1,9 @@
 #include "shader_util.h"
 #include "Camera.h"
 #include "TerrainChunk.h"
+#include "ObjLoader.h"
 
 #include <iostream>
-#include <cmath>
 #include <stack>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,6 +54,8 @@ int chunkIndexCount; // Stores index count for 1 chunk
 GLuint cubeVAO;
 GLuint grassBladeVAO;
 GLuint instanceVBO;
+
+Model grassModel;
 
 Camera mainCamera(
     perspective(radians(90.0f), SCREEN_WIDTH/SCREEN_HEIGHT, 0.1f, 3000.0f), // Projection
@@ -139,55 +141,20 @@ void createGrassInstances() {
 
 GLuint createGrassBlade() {
 
-  GLfloat vertices[] = {
-      0.0f, -1.0f, 0.0f,
-      0.0f, 1.0f, 0.0f,
-      0.33f, -1.0f, 0.0f,
-      0.33f,1.0f, 0.0f,
-      0.66f, -1.0f, 0.0f,
-      0.66f, 1.0f, 0.0f,
-      0.83f, -1.0f, 0.0f,
-      0.83f, 1.0f, 0.0f,
-      0.9f, -1.0f, 0.0f,
-      0.9f, 1.0f, 0.0f,
-      1.0f, 0.0f, 0.0f
-  };
-
-  GLubyte indices[] = {
-    // front
-    0,1,2,
-    2,1,3,
-    2,3,4,
-    4,3,5,
-    4,5,6,
-    6,5,7,
-    6,7,8,
-    8,7,9,
-    8,9,10,
-    // back
-    0,2,1,
-    2,3,1,
-    2,4,3,
-    4,5,3,
-    4,6,5,
-    6,7,5,
-    6,8,7,
-    8,9,7,
-    8,10,9
-  };
+  grassModel = loadModel(ADD_ROOT("assets/grass.obj"));
 
   GLuint vertexArrayHandle;
   glGenVertexArrays(1, &vertexArrayHandle);
   glBindVertexArray(vertexArrayHandle);
 
   // Store per vertex data and send it to the shader
-  grass_shader.attribute3fv("position", vertices, 33);
+  grass_shader.attribute3fv("position", &grassModel.vertices.positions[0][0], grassModel.vertices.positions.size() * 3);
 
   // Store index data in the buffer
   GLuint vboHandle;
   glGenBuffers(1, &vboHandle);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboHandle);
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
+  glBufferData(GL_ELEMENT_ARRAY_BUFFER, grassModel.indices.size() * sizeof(GLuint), grassModel.indices.data(), GL_STATIC_DRAW);
   
   return vertexArrayHandle;
 };
@@ -270,7 +237,7 @@ void updateChunks() {
 void drawGrassBlade() {
     grass_shader.uniformMatrix4fv("modelMatrix", mat4(1.0f));
     glBindVertexArray(grassBladeVAO);
-    glDrawElementsInstanced(GL_TRIANGLES, 54, GL_UNSIGNED_BYTE, nullptr, 5);// 5 is number of blades
+    glDrawElementsInstanced(GL_TRIANGLES, grassModel.indices.size(), GL_UNSIGNED_INT, nullptr, 5);// 5 is number of blades
 }
 
 

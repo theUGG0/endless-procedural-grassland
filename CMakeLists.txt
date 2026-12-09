@@ -13,6 +13,7 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
+find_package(assimp REQUIRED)
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DPROJ_ROOT_PATH=\\\"\"${CMAKE_CURRENT_LIST_DIR}\\\"\" -D_CRT_SECURE_NO_WARNINGS -DGLM_ENABLE_EXPERIMENTAL")
 
@@ -20,6 +21,7 @@ add_executable(Endless_Grassland
     ${CMAKE_CURRENT_LIST_DIR}/src/main.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/shader_util.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/Camera.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ObjLoader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/noiselib.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/TerrainChunk.cpp
 )

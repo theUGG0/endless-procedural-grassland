@@ -45,8 +45,8 @@ shader_prog terrain_shader(
     ADD_ROOT("shaders/terrain/terrain.tesc"),
     ADD_ROOT("shaders/terrain/terrain.tese")
 );
-shader_prog grass_shader(ADD_ROOT("shaders/grass.vert.glsl"),
-                         ADD_ROOT("shaders/grass.frag.glsl")
+shader_prog grass_shader(ADD_ROOT("shaders/grass/grass.vert.glsl"),
+                         ADD_ROOT("shaders/grass/grass.frag.glsl")
 );
 
 std::unordered_map<glm::ivec2, GLuint> chunkVAOMap; // Store Chunks by X and Y chunk coords
@@ -304,7 +304,7 @@ static void render(GLFWwindow *window) {
   glUseProgram(terrain_shader);
   drawTerrain(camPos);
   glUseProgram(grass_shader);
-  // drawGrassBlade();
+  drawGrassBlade();
 }
 
 int main(void) {

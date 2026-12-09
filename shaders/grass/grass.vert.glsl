@@ -31,7 +31,7 @@ void main(void) {
     vec3 P2 = mix(P0, P3, 2.0/3.0) + normal * baseBend * baseHeight;
     
     // Normalize
-    float t = clamp(position.y / BLADE_HEIGHT, 0.0, 1.0);
+    float t = clamp(position.y / BLADE_HEIGHT, 0.0, 1.0); // Normalize Y
     float u = 1.0 - t;
 
     interpolatedColor = vec3(1.0, 1.0, 1.0);
@@ -41,7 +41,7 @@ void main(void) {
                           t*t*t*P3);
 
     // Normalize
-    float w = position.z / BLADE_HALF_WIDTH;
+    float w = position.z / BLADE_HALF_WIDTH; // Normalize Z
     calculatedPos.x += w * baseWidth;
     
     // Width of the grass blade

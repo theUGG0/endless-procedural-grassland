@@ -3,9 +3,13 @@ Repository for the Computer Graphics course project - performant Ghost of Tsushi
 
 ## Controls
 WASD, Space - Movement
+
 Mouse - Look around
+
 G - Toggle grass rendering
+
 T - Toggle tesselation
+
 v - Toggle Flycam/Walkcam
  
 ## Building

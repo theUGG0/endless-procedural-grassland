@@ -11,18 +11,18 @@ uniform mat4 projectionMatrix;
 uniform mat4 viewMatrix;
 uniform mat4 modelMatrix;
 
+uniform float scale;
+uniform float amplitude;
+uniform int octaves;
+uniform float exponentation;
+uniform float vertexHeightAmplitude;
+
 out vec2 noiseCoord;
 out vec3 terrainPos;
 out vec3 terrainNormal;
 
-const float HEIGHT_AMPLITUDE = 80.0;
-
 float sampleNoise(vec2 uv) {
-    float scale = 120.0f;       // Basically how subtle the mountains are: higher -> smoother 
-    float amplitude = 0.5f;     // I didnt feel a practical difference in my testing
-    int octaves = 5;            // How bumpy the terrain is
-    float exponentiation = 4.0f; // How flat the terrain is
-    return pow(fBm_noise(uv / scale, octaves, amplitude), exponentiation);
+    return pow(fBm_noise(uv / scale, octaves, amplitude), exponentation);
 }
 
 
@@ -36,7 +36,7 @@ vec3 calcNormal(vec2 origin_coord) {
     float down = sampleNoise(origin_coord + vec2(0.0, -eps));
 
     // Similar to this https://stackoverflow.com/questions/49640250/calculate-normals-from-heightmap
-    return normalize(vec3((left - right) * HEIGHT_AMPLITUDE, 2.0 * eps, (down - up) * HEIGHT_AMPLITUDE));
+    return normalize(vec3((left - right) * vertexHeightAmplitude, 2.0 * eps, (down - up) * vertexHeightAmplitude));
 }
 
 void main() {    
@@ -60,7 +60,7 @@ void main() {
     // TODO: Could generate the noise once on the CPU and then sample it here so it's cheaper
     // This would probably really help when calculating normals, as those need 4 samples, so doing all that math is probably way slower
     float h = sampleNoise(noiseCoord);
-    pos.y += h * HEIGHT_AMPLITUDE;
+    pos.y += h * vertexHeightAmplitude;
 
     // Calculate new normals and pos in view-space. This way i dont have to pass in cameraPos
     // as cameraPos is already encoded in the viewMatrix

@@ -1,8 +1,10 @@
 #include "shader_util.h"
+#include "noiselib.h"
 #include "Camera.h"
 #include "TerrainChunk.h"
 #include "ObjLoader.h"
 
+#include <glm/geometric.hpp>
 #include <iostream>
 #include <stack>
 #include <stdio.h>
@@ -22,10 +24,29 @@ using namespace glm;
 const float SCREEN_WIDTH = 640;
 const float SCREEN_HEIGHT = 480;
 
-// Terrain variables
+// Showcase Options
+bool WALKING_CAM_ACTIVE = true;
 bool SHOW_TERRAIN_POLYGONS = false;
+bool RENDER_GRASS = true;
+
+// Terrain variables
 const int CHUNK_VIEW_DISTANCE = 24;
 const int SIZE_OF_CHUNK = 100.0;
+
+// Terrain Shader uniforms
+const float TERRAIN_SCALE = 120.0f; // Basically how subtle the mountains are: higher -> smoother
+const float TERRAIN_AMPLITUDE = 0.5f; // I didnt feel a practical difference in my testing
+const int TERRAIN_OCTAVES = 5; // How bumpy the terrain is
+const float TERRAIN_VERTEX_Y_AMPLITUDE = 80.0f;
+const float TERRAIN_EXPONENTATION = 4.0f; // How flat the terrain is
+
+
+// Camera variables
+const float GRAVITY = -15.0;
+const float CAMERA_HEIGHT = 1.0; // How "tall" the camera is
+glm::vec3 cameraVelocity = glm::vec3(0.0, 0.0, 0.0);
+bool onGround = false;
+
 //---------- Forward Declarations ----------//
 void drawCube();
 // void drawGrassBlade(float x, float y, float z);
@@ -73,7 +94,11 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
     glfwSetWindowShouldClose(window, GL_TRUE);
   else if (key == GLFW_KEY_T && action == GLFW_PRESS)
     SHOW_TERRAIN_POLYGONS = !SHOW_TERRAIN_POLYGONS; // toggle tessellation showcase
-}
+  else if (key == GLFW_KEY_V && action == GLFW_PRESS)
+    WALKING_CAM_ACTIVE = !WALKING_CAM_ACTIVE; // Toggle walk cam
+  else if (key == GLFW_KEY_G && action == GLFW_PRESS)
+    RENDER_GRASS = !RENDER_GRASS; // Toggle grass rendering
+} 
 
 double mousePosX = 0.0;
 double mousePosY = 0.0;
@@ -92,9 +117,22 @@ static void cursor_callback(GLFWwindow *window, double new_pos_x, double new_pos
   mousePosY = new_pos_y;
 }
 
+float terrainHeight(float x, float z) {
+  return TERRAIN_VERTEX_Y_AMPLITUDE *
+   std::pow(
+       fBm_noise(
+          x/TERRAIN_SCALE,
+          z/TERRAIN_SCALE,
+          TERRAIN_OCTAVES,
+          TERRAIN_AMPLITUDE
+      ),
+    TERRAIN_EXPONENTATION
+  );
+}
+
 // Process input with delta time. Using OS KeyCallbacks behaves
 // like typing so we dont want that for movement
-static void processInput(GLFWwindow* win, float delta_time) {
+static void processFly(GLFWwindow* win, float delta_time) {
   float moveSpeed = 50.0f * delta_time;
   if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
     moveSpeed *= 2.0;
@@ -111,6 +149,71 @@ static void processInput(GLFWwindow* win, float delta_time) {
   if (glfwGetKey(win, GLFW_KEY_D) == GLFW_PRESS) {
     mainCamera.move(glm::vec3(1.0 * moveSpeed, 0.0, 0.0));
   }
+}
+
+//Process Fly, but with gravity and collision check against ground
+static void processWalk(GLFWwindow* win, float delta_time) {
+    float acceleration = 50.0f;
+    float maxSpeed = 20.0f; // Due to friction always being applied, accel has to be real high to even reach this
+    float jumpSpeed = 10.0f;
+    float friction = 20.0f;
+    glm::vec3 direction = glm::vec3(0.0);
+    
+
+    if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
+        acceleration *= 2.0;
+        maxSpeed *= 2.0;
+    }
+
+    glm::vec3 originalForward = mainCamera.getForward();
+    glm::vec3 forward = glm::normalize(glm::vec3(originalForward.x, 0.0, originalForward.z)); // Scrap the Y, so we cant fly
+    glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0, 1.0, 0.0)));
+    
+    if (glfwGetKey(win, GLFW_KEY_W) == GLFW_PRESS) direction += forward;
+    if (glfwGetKey(win, GLFW_KEY_S) == GLFW_PRESS) direction -= forward;
+    if (glfwGetKey(win, GLFW_KEY_D) == GLFW_PRESS) direction += right;
+    if (glfwGetKey(win, GLFW_KEY_A) == GLFW_PRESS) direction -= right;
+    if (glm::length(direction) > 0.0f) direction = glm::normalize(direction);
+
+    bool hasInput = 0.0f < glm::length(direction);
+    if (onGround) {
+      
+      // Calculate new cameraVelocity
+      glm::vec3 horizontalVelocity = glm::vec3(cameraVelocity.x, 0.0, cameraVelocity.z);
+      horizontalVelocity += direction * acceleration * delta_time; 
+    
+      // Dont go over speed limit
+      if (glm::length(horizontalVelocity) >= maxSpeed)
+        horizontalVelocity = glm::normalize(horizontalVelocity) * maxSpeed;
+      // Add friction to the movement to make it less glidy
+      horizontalVelocity *= std::max(0.0f, 1.0f - (hasInput ? friction * 0.3f : friction) * delta_time);
+
+      // If on the ground, add the movement
+      cameraVelocity.x = horizontalVelocity.x;
+      cameraVelocity.z = horizontalVelocity.z;
+
+      // Jump
+      if (glfwGetKey(win, GLFW_KEY_SPACE) == GLFW_PRESS) {
+          cameraVelocity.y = jumpSpeed;
+          onGround = false;
+      }
+    }
+
+    cameraVelocity.y += GRAVITY * delta_time;    
+    glm::vec3 newPos = mainCamera.getPosition() + cameraVelocity * delta_time;
+
+    float groundY = terrainHeight(newPos.x, newPos.z) + CAMERA_HEIGHT;
+    float fallingEpsilon = 0.1f; // Without this, you constantly start falling, making controls feel horrible
+    if (newPos.y <= groundY) {
+      newPos.y = groundY;
+      if (cameraVelocity.y < 0.0f) cameraVelocity.y = 0.0f;
+      onGround = true;
+    } else if ((newPos.y - groundY) > fallingEpsilon) {
+      onGround = false;
+    }
+    
+    // Move camera
+    mainCamera.lookAt(newPos, newPos + originalForward, glm::vec3(0.0, 1.0, 0.0));
 }
 
 // creating equilateral triangle so it should look better in larger quantities
@@ -170,8 +273,14 @@ GLuint createChunk(glm::vec3 pos) {
   glBindVertexArray(vertexArrayHandle);
 
   // Store per vertex data and send it to the shader
+  glUseProgram(terrain_shader);
   terrain_shader.attribute3fv("position", &testChunk.vertices.position[0][0], testChunk.vertices.position.size() * 3);
-  
+  terrain_shader.uniform1f("scale", TERRAIN_SCALE);
+  terrain_shader.uniform1f("amplitude", TERRAIN_AMPLITUDE);
+  terrain_shader.uniform1i("octaves", TERRAIN_OCTAVES);
+  terrain_shader.uniform1f("vertexHeightAmplitude", TERRAIN_VERTEX_Y_AMPLITUDE);
+  terrain_shader.uniform1f("exponentation", TERRAIN_EXPONENTATION);
+    
   // Store index data in the buffer
   GLuint vboHandle;
   glGenBuffers(1, &vboHandle);
@@ -259,6 +368,7 @@ static void drawTerrain(glm::vec3 cam_pos) {
         if (SHOW_TERRAIN_POLYGONS) {
           glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
           drawChunk(chunkPos, SHOW_TERRAIN_POLYGONS);
+          glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         }
     }
   }
@@ -271,7 +381,9 @@ static void render(GLFWwindow *window) {
   glUseProgram(terrain_shader);
   drawTerrain(camPos);
   glUseProgram(grass_shader);
-  drawGrassBlade();
+  if (RENDER_GRASS) {
+    drawGrassBlade();
+  }
 }
 
 int main(void) {
@@ -333,8 +445,13 @@ int main(void) {
     lastFrameTime = currentFrame;
     std::cout << "FPS:" << (1.0f / deltaTime) << '\n'; 
 
-    processInput(window, deltaTime);    
-
+    if (!WALKING_CAM_ACTIVE) {
+      processFly(window, deltaTime);    
+    } else {
+      processWalk(window, deltaTime);
+    }
+    
+    
     // Chunk generation delete/generate logic
     updateChunks();
     

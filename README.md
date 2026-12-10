@@ -1,6 +1,17 @@
 # Endless Procedural Grassland in OpenGL
 Repository for the Computer Graphics course project - performant Ghost of Tsushima style grass with different LOD techniques in a procedurally generated environment using OpenGL.
 
+## Controls
+WASD, Space - Movement
+
+Mouse - Look around
+
+G - Toggle grass rendering
+
+T - Toggle tesselation
+
+v - Toggle Flycam/Walkcam
+ 
 ## Building
 CMake is used as the build system and vcpkg for package management.
 

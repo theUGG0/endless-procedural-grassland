@@ -275,6 +275,8 @@ GLuint createChunk(glm::vec3 pos) {
   // Store per vertex data and send it to the shader
   glUseProgram(terrain_shader);
   terrain_shader.attribute3fv("position", &testChunk.vertices.position[0][0], testChunk.vertices.position.size() * 3);
+
+  // Passing the CPU side terrain data to the GPU, so they are always synced if we ever change them
   terrain_shader.uniform1f("scale", TERRAIN_SCALE);
   terrain_shader.uniform1f("amplitude", TERRAIN_AMPLITUDE);
   terrain_shader.uniform1i("octaves", TERRAIN_OCTAVES);

@@ -1,19 +1,30 @@
 # Endless Procedural Grassland in OpenGL
 Repository for the Computer Graphics course project - performant Ghost of Tsushima style grass with different LOD techniques in a procedurally generated environment using OpenGL.
 
+## Controls
+WASD, Space - Movement
+
+Mouse - Look around
+
+G - Toggle grass rendering
+
+T - Toggle tesselation
+
+v - Toggle Flycam/Walkcam
+ 
 ## Building
 CMake is used as the build system and vcpkg for package management.
 
 Make sure you have the `VCPKG_ROOT` path set. 
 
-To make a Windows build, run the following commands 
+To make a Windows build using Ninja (which you will need to install), run the following commands 
 ```sh
 cmake --preset build-config-win
 cmake --build --preset win-build
 ``` 
 You will need to enable Developer Mode in Windows settings so that CMake can make the symlink to `compile_commands.json`. 
 
-The binary will be at `build/Debug/Endless_Grassland.exe`
+The binary will be at `build/Endless_Grassland.exe`
 
 To make a Unix (Linux) build, run the following commands 
 ```sh

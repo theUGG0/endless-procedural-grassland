@@ -1,4 +1,4 @@
-#version 330
+#version 410 core
 
 uniform mat4 projectionMatrix;
 uniform mat4 viewMatrix;
@@ -11,10 +11,13 @@ layout(location = 1) in vec3 instanceOffset;
 
 // in vec3 position;
 in vec3 color;
+in vec2 texCoords;
+
 out vec3 interpolatedColor;
+out vec2 uv;
 
 void main(void) {
     interpolatedColor = color;
-    vec3 worldPosition = position + instanceOffset;
-    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(worldPosition, 1.0);
+    uv = texCoords;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
 }

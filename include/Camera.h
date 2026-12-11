@@ -25,7 +25,7 @@ class Camera {
   
   // Move camera by vector in local XYZ
   void move(glm::vec3 move_by);
-  
+
   // Calculate the rotation of the camera via pitch and yaw
   void rotateCamera(float by_yaw, float by_pitch);
   
@@ -33,6 +33,7 @@ class Camera {
   glm::mat4 getProjection() { return projection; } 
   glm::mat4 getView() { return view; } 
   glm::vec3 getPosition() { return position; } 
+  glm::vec3 getForward() { return normalize(glm::vec3(cos(glm::radians(yaw)) * cos(glm::radians(pitch)), sin(glm::radians(pitch)), sin(glm::radians(yaw)) * cos(glm::radians(pitch)))); }
     
 private:  
   glm::mat4 projection;

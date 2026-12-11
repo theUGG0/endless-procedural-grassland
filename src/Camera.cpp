@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -13,15 +14,7 @@ void Camera::lookAt(glm::vec3 pos, glm::vec3 target, glm::vec3 up) {
 // Move the camera in local XYZ
 void Camera::move(glm::vec3 move_by) { 
   // Find all relative directions
-  glm::vec3 front =
-    normalize(
-      glm::vec3(
-        cos(glm::radians(yaw)) * cos(glm::radians(pitch)),
-        sin(glm::radians(pitch)),
-        sin(glm::radians(yaw)) * cos(glm::radians(pitch))
-      )
-    );
-    
+  glm::vec3 front = getForward();
   glm::vec3 right = normalize(cross(front, glm::vec3(0.0, 1.0, 0.0)));
   glm::vec3 up = normalize(cross(right, front));
 

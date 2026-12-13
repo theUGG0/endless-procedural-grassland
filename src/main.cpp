@@ -46,7 +46,7 @@ bool SHOW_TERRAIN_POLYGONS = false;
 bool RENDER_GRASS = true;
 
 // Terrain variables
-const int CHUNK_VIEW_DISTANCE = 24;
+const int CHUNK_VIEW_DISTANCE = 1;
 const int SIZE_OF_CHUNK = 100.0;
 
 // Terrain Shader uniforms
@@ -94,6 +94,8 @@ struct Plane {
 };
 
 std::unordered_map<glm::ivec2, GLuint> chunkVAOMap; // Store Chunks by X and Y chunk coords
+std::unordered_map<glm::ivec2, std::vector<glm::vec3>> chunkGrassMap; // Store Chunks grass positions by chunk
+
 int chunkIndexCount; // Stores index count for 1 chunk
 
 GLuint cubeVAO;
@@ -185,10 +187,6 @@ static void processWalk(GLFWwindow* win, float delta_time) {
     glm::vec3 direction = glm::vec3(0.0);
     
 
-static Plane makePlane(glm::vec4 p) {
-  float len = glm::length(glm::vec3(p));
-  return { glm::vec3(p) / len, p.w / len };
-  
     if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
         acceleration *= 2.0;
         maxSpeed *= 2.0;
@@ -243,7 +241,12 @@ static Plane makePlane(glm::vec4 p) {
     
     // Move camera
     mainCamera.lookAt(newPos, newPos + originalForward, glm::vec3(0.0, 1.0, 0.0));
+}
+    
 
+static Plane makePlane(glm::vec4 p) {
+  float len = glm::length(glm::vec3(p));
+  return { glm::vec3(p) / len, p.w / len };
 }
 
 static glm::vec4 row(const glm::mat4& m, int i) {
@@ -273,41 +276,36 @@ static bool aabbVisible(const Plane planes[6], const glm::vec3& center, const gl
   return true;
 }
 
-void createGrassInstances() {
+std::vector<glm::vec3> createGrassInstances(glm::vec3 chunkCoords) {
   constexpr int bladeCount = 10000;
-  constexpr float halfWidth = 25.0f;
-  constexpr float nearZ = -2.0f;
-  constexpr float farZ = -40.0f;
-
-  grassPositions.clear();
-  grassPositions.reserve(bladeCount);
 
   // Fixed seed makes the grass layout repeatable between runs.
   std::mt19937 rng(12345);
-  std::uniform_real_distribution<float> xDist(-halfWidth, halfWidth);
-  std::uniform_real_distribution<float> zDist(farZ, nearZ);
+  float halfChunk = SIZE_OF_CHUNK / 2.0f;
+  std::uniform_real_distribution<float> dist(0.0f, SIZE_OF_CHUNK);
 
+  std::vector<glm::vec3> blades;
+  blades.reserve(bladeCount);
+  
   for (int i = 0; i < bladeCount; ++i) {
-    grassPositions.emplace_back(xDist(rng), 0.0f, zDist(rng));
+    float grassX = dist(rng) + chunkCoords.x;
+    float grassZ = dist(rng) + chunkCoords.z - SIZE_OF_CHUNK;
+    blades.emplace_back(grassX, terrainHeight(grassX, grassZ), grassZ);
   }
+  return blades;
+}
 
+void setupGrassBuffer() {
   glGenBuffers(1, &instanceVBO);
   glBindVertexArray(grassBladeVAO);
   glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
-  glBufferData(GL_ARRAY_BUFFER,
-               grassPositions.size() * sizeof(glm::vec3),
-               grassPositions.data(),
-               GL_STATIC_DRAW);
 
   // Must match the instanceOffset attribute in the vertex shader.
   glEnableVertexAttribArray(1);
-  glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE,
-                        sizeof(glm::vec3), nullptr);
+  glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), nullptr);
   glVertexAttribDivisor(1, 1);
-
   glBindVertexArray(0);
 }
-
 
 GLuint createGrassBlade() {
 
@@ -318,27 +316,17 @@ GLuint createGrassBlade() {
   glBindVertexArray(vertexArrayHandle);
 
   // Store per vertex data and send it to the shader
-
-  shader.attribute3fv("position", vertices, 9);
-
   grass_shader.attribute3fv("position", &grassModel.vertices.positions[0][0], grassModel.vertices.positions.size() * 3);
-
 
   // Store index data in the buffer
   GLuint vboHandle;
   glGenBuffers(1, &vboHandle);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboHandle);
-
-  glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(indices), indices, GL_STATIC_DRAW);
-
-
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, grassModel.indices.size() * sizeof(GLuint), grassModel.indices.data(), GL_STATIC_DRAW);
 
   return vertexArrayHandle;
 };
 
-// NOTE: Remove this afterwards
-// create a chunk for testing
 GLuint createChunk(glm::vec3 pos) {
   TerrainChunk testChunk {pos, SIZE_OF_CHUNK, 20};
   chunkIndexCount = testChunk.indices.size();
@@ -373,7 +361,7 @@ void drawChunk(glm::ivec2 chunk_pos, bool showcase_tessellation = false) {
 
     // Chunk stack
     ms.push(ms.top());
-      ms.top() = glm::translate(ms.top(), vec3(0.0, -5.0, 0.0));
+      // ms.top() = glm::translate(ms.top(), vec3(0.0, 0.0, 0.0));
       terrain_shader.uniformMatrix4fv("modelMatrix", ms.top());
       
       // ENABLE/DISABLE Tessellation showcase
@@ -403,6 +391,9 @@ void updateChunks() {
             if (chunkVAOMap.find(chunkPos) == chunkVAOMap.end()) {
                 glm::ivec2 chunkWorldPos = glm::vec2(chunkPos[0] * SIZE_OF_CHUNK, chunkPos[1] * SIZE_OF_CHUNK);
                 chunkVAOMap[chunkPos] = createChunk(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
+                // TODO: ALSO CREATE THE GRASS FOR THAT CHUNK
+                chunkGrassMap[chunkPos] = createGrassInstances(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
+                createGrassInstances(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
             }            
         }
     }
@@ -411,9 +402,11 @@ void updateChunks() {
     for (auto it = chunkVAOMap.begin(); it != chunkVAOMap.end();) {
         glm::ivec2 chunkPos = it->first;
         GLuint chunkVAO = it->second;
+        
         glm::ivec2 chunkDistance = glm::abs(cameraChunkCoords - chunkPos);
-        if ( chunkDistance[0] > (CHUNK_VIEW_DISTANCE + 1) || chunkDistance[1] > (CHUNK_VIEW_DISTANCE + 1)) {
+        if ( chunkDistance[0] > (CHUNK_VIEW_DISTANCE) || chunkDistance[1] > (CHUNK_VIEW_DISTANCE)) {
             glDeleteVertexArrays(1, &chunkVAO);
+            chunkGrassMap.erase(chunkPos);
             it = chunkVAOMap.erase(it); // If something was deleted, keep going from there
         } else { ++it; } // If nothing was deleted keep going as normal
     }
@@ -426,15 +419,16 @@ void drawGrassBlade() {
   extractFrustrumPlanes(vp, planes);
 
   std::vector<glm::vec3> visible;
-  visible.reserve(grassPositions.size());
 
-  for (const glm::vec3& offset : grassPositions) {
-    const glm::vec3 center =
-        offset + glm::vec3(0.0f, std::sqrt(3.0f) / 2.0f, 0.0f);
-    const glm::vec3 extents(1.0f, std::sqrt(3.0f) / 2.0f, 0.001f);
+  for (const auto& [chunkPos, blades] : chunkGrassMap) {
+    for (const glm::vec3& offset : blades) {
+      const glm::vec3 center =
+          offset + glm::vec3(0.0f, std::sqrt(3.0f) / 2.0f, 0.0f);
+      const glm::vec3 extents(1.0f, std::sqrt(3.0f) / 2.0f, 0.001f);
 
-    if (aabbVisible(planes, center, extents))
-      visible.push_back(offset);
+      if (aabbVisible(planes, center, extents))
+        visible.push_back(offset);
+    }
   }
 
   glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
@@ -443,14 +437,11 @@ void drawGrassBlade() {
                visible.data(),
                GL_DYNAMIC_DRAW);
 
-  shader.uniformMatrix4fv("modelMatrix", mat4(1.0f));
+  grass_shader.uniformMatrix4fv("modelMatrix", mat4(1.0f));
   glBindVertexArray(grassBladeVAO);
   glDrawElementsInstanced(
-      GL_TRIANGLES, 6, GL_UNSIGNED_BYTE, nullptr,
+      GL_TRIANGLES, grassModel.indices.size(), GL_UNSIGNED_INT, nullptr,
       static_cast<GLsizei>(visible.size()));
-    grass_shader.uniformMatrix4fv("modelMatrix", mat4(1.0f));
-    glBindVertexArray(grassBladeVAO);
-    glDrawElementsInstanced(GL_TRIANGLES, grassModel.indices.size(), GL_UNSIGNED_INT, nullptr, 5);// 5 is number of blades
 }
 
 
@@ -463,7 +454,7 @@ static void drawTerrain(glm::vec3 cam_pos) {
         glPolygonOffset(1.0f, 1.0f);
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
-        glm::ivec2 cameraChunkCoords = glm::vec2(static_cast<int>(cam_pos.x / SIZE_OF_CHUNK), static_cast<int>(cam_pos.z / SIZE_OF_CHUNK));        
+        glm::ivec2 cameraChunkCoords = glm::vec2(floor(cam_pos.x / SIZE_OF_CHUNK), floor(cam_pos.z / SIZE_OF_CHUNK));        
         glm::ivec2 chunkPos = glm::ivec2(chunkX + cameraChunkCoords[0], chunkZ + cameraChunkCoords[1]);
         
         
@@ -534,13 +525,11 @@ int main(void) {
   terrain_shader.use();
   grass_shader.use();
 
-  // Init scene (test chunks)
-  updateChunks();
-
+  // Init scene (Chunks and grass)
   grassBladeVAO = createGrassBlade();
+  setupGrassBuffer(); // Init the grass buffer for instanciated rendering ONCE
+  updateChunks(); // Update chunks (including grass)
 
-  // creates instances
-  createGrassInstances();
 
   float lastFrameTime = 0.0f;
   while (!glfwWindowShouldClose(window)) {

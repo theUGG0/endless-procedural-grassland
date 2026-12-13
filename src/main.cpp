@@ -426,6 +426,7 @@ void drawGrassBlade() {
           offset + glm::vec3(0.0f, std::sqrt(3.0f) / 2.0f, 0.0f);
       const glm::vec3 extents(1.0f, std::sqrt(3.0f) / 2.0f, 0.001f);
 
+      // TODO: To fix performance, we should do per chunk culling, not per blade
       if (aabbVisible(planes, center, extents))
         visible.push_back(offset);
     }

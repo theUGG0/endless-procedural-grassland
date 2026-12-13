@@ -2,7 +2,6 @@
 #include <vector>
 #include "ObjLoader.h"
 
-#define TINYOBJLOADER_IMPLEMENTATION  // in exactly ONE .cpp file
 #include "tiny_obj_loader.h"
 
 

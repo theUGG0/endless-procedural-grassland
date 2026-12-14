@@ -14,6 +14,7 @@ find_package(OpenGL REQUIRED)
 find_package(GLEW CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(assimp REQUIRED)
+find_package(tinyobjloader REQUIRED)
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DPROJ_ROOT_PATH=\\\"\"${CMAKE_CURRENT_LIST_DIR}\\\"\" -D_CRT_SECURE_NO_WARNINGS -DGLM_ENABLE_EXPERIMENTAL")
 
@@ -27,4 +28,4 @@ add_executable(Endless_Grassland
 )
 
 target_include_directories(Endless_Grassland PRIVATE ${CMAKE_CURRENT_LIST_DIR}/include)
-target_link_libraries(Endless_Grassland PRIVATE glfw OpenGL::GL GLEW::GLEW glm::glm-header-only)
+target_link_libraries(Endless_Grassland PRIVATE glfw OpenGL::GL GLEW::GLEW glm::glm-header-only tinyobjloader::tinyobjloader)

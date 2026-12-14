@@ -1,23 +1,11 @@
 #include "shader_util.h"
 #include "noiselib.h"
 #include "Camera.h"
-
-#include <array>
-#include <random>
-
-#include <cmath>
-#include <glm/common.hpp>
-#include <glm/ext/matrix_float4x4.hpp>
-#include <glm/ext/vector_float3.hpp>
-#include <glm/ext/vector_float4.hpp>
-#include <glm/geometric.hpp>
-
 #include "TerrainChunk.h"
 #include "ObjLoader.h"
 
 #include <glm/geometric.hpp>
 #include <iostream>
-
 #include <stack>
 #include <stdio.h>
 #include <stdlib.h>
@@ -65,8 +53,6 @@ void drawCube();
 // void drawGrassBlade(float x, float y, float z);
 void drawGrassBlade();
 
-std::vector<glm::vec3> grassPositions;
-
 // Load shaders in
 #define GLSL(src) #src
 #define CONCAT_PATHS(A, B) A "/" B
@@ -99,11 +85,9 @@ struct GrassChunk {
 std::unordered_map<glm::ivec2, GrassChunk> chunkVAOMap; // Store Chunks and by X and Y chunk coords
 
 int chunkIndexCount; // Stores index count for 1 chunk
-
 GLuint cubeVAO;
 GLuint grassBladeVAO;
 GLuint instanceVBO;
-// GLuint createGrassBlade;
 
 Model grassModel;
 
@@ -300,7 +284,6 @@ std::vector<glm::vec3> createGrassInstances(glm::vec3 chunkCoords) {
 
 void setupGrassBuffer() {
   glGenBuffers(1, &instanceVBO);
-  glBindVertexArray(grassBladeVAO);
   glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
 
   // Must match the instanceOffset attribute in the vertex shader.
@@ -326,7 +309,7 @@ GLuint createGrassBlade() {
   glGenBuffers(1, &vboHandle);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboHandle);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, grassModel.indices.size() * sizeof(GLuint), grassModel.indices.data(), GL_STATIC_DRAW);
-
+  
   return vertexArrayHandle;
 };
 
@@ -489,7 +472,6 @@ static void render(GLFWwindow *window) {
   if (RENDER_GRASS) {
     drawGrassBlade();
   }
-
 }
 
 int main(void) {

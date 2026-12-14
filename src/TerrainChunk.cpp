@@ -12,9 +12,16 @@ TerrainChunk::TerrainChunk(glm::vec3 origin_pos, float size, int divs): position
 // Generate the positions for the vertices of the plane
 void TerrainChunk::initializeVertexData(float size, int divs) {
     float triangleSide = size / divs;
+    float halfSize = size / 2.0f; // Used to center the origin of the plane
     for (int row = 0; row < divs + 1; row++) {   
         for (int col = 0; col < divs + 1; col++) {
-          vertices.position.emplace_back(glm::vec3(col * triangleSide, 0.0, row * -triangleSide) + position);
+          // Because this starts creating from the bottom left and we want it centered
+          vertices.position.emplace_back(glm::vec3(
+             (col * triangleSide) - halfSize, // We shift it left by half
+             0.0,
+             (row * -triangleSide) + halfSize) // And Back by half
+             + position // And then add position
+          );
         }
     }
 }

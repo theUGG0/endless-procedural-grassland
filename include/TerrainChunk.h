@@ -15,6 +15,7 @@ public:
   glm::vec3 position;
   VertexData vertices;
   std::vector<GLuint> indices;
+  GLuint grassPositions;
 
   // Consturct a chunk plane with a center position, size and amount of divisions
   TerrainChunk(glm::vec3 origin_pos, float size, int divs);

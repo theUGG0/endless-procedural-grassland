@@ -43,7 +43,7 @@ bool SHOW_TERRAIN_POLYGONS = false;
 bool RENDER_GRASS = true;
 
 // Terrain variables
-const int CHUNK_VIEW_DISTANCE = 4;
+const int CHUNK_VIEW_DISTANCE = 2;
 const int SIZE_OF_CHUNK = 100.0;
 
 // Terrain Shader uniforms

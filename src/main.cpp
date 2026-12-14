@@ -29,9 +29,6 @@
 #include <glm/glm.hpp>
 #include <vector>
 
-
-
-
 #include <unordered_map>
 
 using namespace glm;
@@ -46,7 +43,7 @@ bool SHOW_TERRAIN_POLYGONS = false;
 bool RENDER_GRASS = true;
 
 // Terrain variables
-const int CHUNK_VIEW_DISTANCE = 1;
+const int CHUNK_VIEW_DISTANCE = 4;
 const int SIZE_OF_CHUNK = 100.0;
 
 // Terrain Shader uniforms
@@ -93,8 +90,13 @@ struct Plane {
   float d;
 };
 
-std::unordered_map<glm::ivec2, GLuint> chunkVAOMap; // Store Chunks by X and Y chunk coords
-std::unordered_map<glm::ivec2, std::vector<glm::vec3>> chunkGrassMap; // Store Chunks grass positions by chunk
+// Stores both the grass and terrain VAO
+struct GrassChunk {
+  GLuint terrainVAO;
+  std::vector<glm::vec3> grassPositions;
+};
+
+std::unordered_map<glm::ivec2, GrassChunk> chunkVAOMap; // Store Chunks and by X and Y chunk coords
 
 int chunkIndexCount; // Stores index count for 1 chunk
 
@@ -277,19 +279,20 @@ static bool aabbVisible(const Plane planes[6], const glm::vec3& center, const gl
 }
 
 std::vector<glm::vec3> createGrassInstances(glm::vec3 chunkCoords) {
-  constexpr int bladeCount = 10000;
+  constexpr int bladeCount = 100000;
 
   // Fixed seed makes the grass layout repeatable between runs.
   std::mt19937 rng(12345);
   float halfChunk = SIZE_OF_CHUNK / 2.0f;
-  std::uniform_real_distribution<float> dist(0.0f, SIZE_OF_CHUNK);
+  // Distribute the grass from the middle of the chunk
+  std::uniform_real_distribution<float> dist(-halfChunk, halfChunk);
 
   std::vector<glm::vec3> blades;
   blades.reserve(bladeCount);
   
   for (int i = 0; i < bladeCount; ++i) {
     float grassX = dist(rng) + chunkCoords.x;
-    float grassZ = dist(rng) + chunkCoords.z - SIZE_OF_CHUNK;
+    float grassZ = dist(rng) + chunkCoords.z;
     blades.emplace_back(grassX, terrainHeight(grassX, grassZ), grassZ);
   }
   return blades;
@@ -371,7 +374,7 @@ void drawChunk(glm::ivec2 chunk_pos, bool showcase_tessellation = false) {
         terrain_shader.uniform3f("lineColor", 0.0, 0.0, 0.0);  
       }
       
-      glBindVertexArray(chunkVAOMap[chunk_pos]);
+      glBindVertexArray(chunkVAOMap[chunk_pos].terrainVAO);
       glDrawElements(GL_PATCHES, chunkIndexCount, GL_UNSIGNED_INT, 0);
     ms.pop();
 }
@@ -390,10 +393,9 @@ void updateChunks() {
             // If chunk does not exist, create it
             if (chunkVAOMap.find(chunkPos) == chunkVAOMap.end()) {
                 glm::ivec2 chunkWorldPos = glm::vec2(chunkPos[0] * SIZE_OF_CHUNK, chunkPos[1] * SIZE_OF_CHUNK);
-                chunkVAOMap[chunkPos] = createChunk(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
+                chunkVAOMap[chunkPos].terrainVAO = createChunk(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
                 // TODO: ALSO CREATE THE GRASS FOR THAT CHUNK
-                chunkGrassMap[chunkPos] = createGrassInstances(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
-                createGrassInstances(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
+                chunkVAOMap[chunkPos].grassPositions = createGrassInstances(glm::vec3(chunkWorldPos[0], 0.0f, chunkWorldPos[1]));
             }            
         }
     }
@@ -401,37 +403,44 @@ void updateChunks() {
     // Loop over each chunk and check if it still needs to exist
     for (auto it = chunkVAOMap.begin(); it != chunkVAOMap.end();) {
         glm::ivec2 chunkPos = it->first;
-        GLuint chunkVAO = it->second;
+        GLuint chunkVAO = it->second.terrainVAO;
         
         glm::ivec2 chunkDistance = glm::abs(cameraChunkCoords - chunkPos);
         if ( chunkDistance[0] > (CHUNK_VIEW_DISTANCE) || chunkDistance[1] > (CHUNK_VIEW_DISTANCE)) {
             glDeleteVertexArrays(1, &chunkVAO);
-            chunkGrassMap.erase(chunkPos);
             it = chunkVAOMap.erase(it); // If something was deleted, keep going from there
         } else { ++it; } // If nothing was deleted keep going as normal
     }
 
 }
 
+
+// TODO: Remove per draw call data sending and render less grass in the distance
 void drawGrassBlade() {
   const glm::mat4 vp = mainCamera.getProjection() * mainCamera.getView();
   Plane planes[6];
   extractFrustrumPlanes(vp, planes);
 
+  const float halfSize = SIZE_OF_CHUNK * 0.5f;
+  const float halfHeight = TERRAIN_VERTEX_Y_AMPLITUDE * 0.5f;
+  
   std::vector<glm::vec3> visible;
 
-  for (const auto& [chunkPos, blades] : chunkGrassMap) {
-    for (const glm::vec3& offset : blades) {
-      const glm::vec3 center =
-          offset + glm::vec3(0.0f, std::sqrt(3.0f) / 2.0f, 0.0f);
-      const glm::vec3 extents(1.0f, std::sqrt(3.0f) / 2.0f, 0.001f);
-
-      // TODO: To fix performance, we should do per chunk culling, not per blade
-      if (aabbVisible(planes, center, extents))
-        visible.push_back(offset);
-    }
+  for (const auto& [chunkPos, data] : chunkVAOMap) {
+    if (data.grassPositions.empty())
+      continue;
+ 
+    // chunkPos is a 2D grid index (x, y -> world X, Z),
+    // and the chunk's origin is its middle point 
+    const glm::vec3 center(chunkPos.x * SIZE_OF_CHUNK, halfHeight, chunkPos.y * SIZE_OF_CHUNK);
+    const glm::vec3 extents(halfSize, halfHeight, halfSize);
+ 
+    if (aabbVisible(planes, center, extents))
+      visible.insert(visible.end(), data.grassPositions.begin(), data.grassPositions.end()); // Insert all the grass positions of that chunk
   }
-
+  
+  // TODO: Right now this is sending data on each draw call
+  // We could just send all the grass data for a chunk once on chunk creation, and then let culling decide which of that data to use
   glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
   glBufferData(GL_ARRAY_BUFFER,
                visible.size() * sizeof(glm::vec3),

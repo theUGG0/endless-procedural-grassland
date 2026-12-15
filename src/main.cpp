@@ -31,6 +31,7 @@ const float SCREEN_HEIGHT = 480;
 bool WALKING_CAM_ACTIVE = true;
 bool SHOW_TERRAIN_POLYGONS = false;
 bool RENDER_GRASS = true;
+bool DISTANCE_CUTOFF = true;
 
 // Terrain variables
 const int CHUNK_VIEW_DISTANCE = 2;
@@ -49,6 +50,8 @@ const float GRAVITY = -15.0;
 const float CAMERA_HEIGHT = 1.0; // How "tall" the camera is
 glm::vec3 cameraVelocity = glm::vec3(0.0, 0.0, 0.0);
 bool onGround = false;
+
+const float BLADE_DRAW_MAX_DIST = 60.0f;
 
 //---------- Forward Declarations ----------//
 void drawCube();
@@ -113,6 +116,8 @@ static void key_callback(GLFWwindow* window, int key, int scancode, int action, 
     WALKING_CAM_ACTIVE = !WALKING_CAM_ACTIVE; // Toggle walk cam
   else if (key == GLFW_KEY_G && action == GLFW_PRESS)
     RENDER_GRASS = !RENDER_GRASS; // Toggle grass rendering
+  else if (key == GLFW_KEY_J && action == GLFW_PRESS)
+    DISTANCE_CUTOFF = !DISTANCE_CUTOFF;
 } 
 
 double mousePosX = 0.0;
@@ -577,6 +582,14 @@ int main(void) {
 
     grass_shader.uniformMatrix4fv("projectionMatrix", mainCamera.getProjection());
     grass_shader.uniformMatrix4fv("viewMatrix", mainCamera.getView());
+
+    vec3 camPos = mainCamera.getPosition();
+    grass_shader.uniform3f("cameraPos", camPos.x, camPos.y, camPos.z);
+    if (DISTANCE_CUTOFF)
+      grass_shader.uniform1f("bladeMaxDist", BLADE_DRAW_MAX_DIST);
+    else
+      grass_shader.uniform1f("bladeMaxDist", 1e6);
+    
     render(window);
 
     glfwSwapBuffers(window);

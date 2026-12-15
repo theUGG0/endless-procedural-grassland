@@ -7,6 +7,9 @@ uniform mat4 projectionMatrix;
 uniform mat4 viewMatrix;
 uniform mat4 modelMatrix;
 
+uniform vec3 cameraPos;
+uniform float bladeMaxDist;
+
 uniform float baseHeight;
 uniform float baseWidth;
 uniform float baseTilt;
@@ -31,6 +34,13 @@ out vec3 bladeNormal;
 out vec3 bladeViewPos;
 
 void main(void) {
+
+    float dist = distance(instanceOffset.xz, cameraPos.xz);
+    if (dist > bladeMaxDist){
+        // bogus value to not draw
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+    }
     // some inspo from here https://gpuopen.com/learn/mesh_shaders/mesh_shaders-procedural_grass_rendering/
     // the base values should have randomness applied to them based on the coordinate hash and their Voronoi clump parameters 
     vec3 P0 = vec3(0.0);

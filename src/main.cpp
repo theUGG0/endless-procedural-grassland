@@ -333,7 +333,20 @@ GLuint createChunk(glm::vec3 pos) {
   terrain_shader.uniform1i("octaves", TERRAIN_OCTAVES);
   terrain_shader.uniform1f("vertexHeightAmplitude", TERRAIN_VERTEX_Y_AMPLITUDE);
   terrain_shader.uniform1f("exponentation", TERRAIN_EXPONENTATION);
+
+  
+  // values are used for normals in grass shader as well..
+  
+  glUseProgram(grass_shader);
+
+  grass_shader.uniform1f("scale", TERRAIN_SCALE);
+  grass_shader.uniform1f("amplitude", TERRAIN_AMPLITUDE);
+  grass_shader.uniform1i("octaves", TERRAIN_OCTAVES);
+  grass_shader.uniform1f("vertexHeightAmplitude", TERRAIN_VERTEX_Y_AMPLITUDE);
+  grass_shader.uniform1f("exponentation", TERRAIN_EXPONENTATION);
     
+  glUseProgram(terrain_shader);
+
   // Store index data in the buffer
   GLuint vboHandle;
   glGenBuffers(1, &vboHandle);
@@ -489,6 +502,7 @@ int main(void) {
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
   glfwWindowHint(GLFW_RESIZABLE, GL_FALSE);
+  glfwWindowHint(GLFW_SAMPLES, 4);
   
   window = glfwCreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "Grasslands", NULL, NULL);
   if (!window) {
@@ -509,6 +523,7 @@ int main(void) {
   // OpenGL settings
   glEnable(GL_DEPTH_TEST);
   glEnable(GL_CULL_FACE);
+  glEnable(GL_MULTISAMPLE);
   glCullFace(GL_BACK);
   glClearColor(0.38f, 0.667f, 1.0f, 1.0f); // Background color is a nice blue
 

@@ -28,7 +28,7 @@ void main(void) {
     // TODO: HARDCODED DIRECTIONAL LIGHT
     vec3 dirLightPosition = normalize(vec3(0.4, -0.6, 0.3));
 
-    vec3 terrainColor = vec3(0.3); // Gray for now
+    vec3 terrainColor = field_color(noiseCoord);
 
     // lightning model
     vec3 n = normalize(terrainNormal);

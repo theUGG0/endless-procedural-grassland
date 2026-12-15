@@ -7,6 +7,7 @@
 #include <glm/geometric.hpp>
 #include <iostream>
 #include <stack>
+#include <array>
 #include <stdio.h>
 #include <stdlib.h>
 

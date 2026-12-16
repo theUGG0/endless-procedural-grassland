@@ -28,8 +28,15 @@ void main(void) {
     // TODO: HARDCODED DIRECTIONAL LIGHT
     vec3 dirLightPosition = normalize(vec3(0.4, -0.6, 0.3));
 
-    vec3 terrainColor = field_color(noiseCoord);
-
+    float dist = length(terrainPos);
+    // band limited
+    vec3 terrainColor = field_color(noiseCoord * 4.0 / max(1.0, dist / 60.0));
+    float grain = value_noise(noiseCoord * 4.0);
+    float fade = smoothstep(30.0, 60.0, dist);
+    // add grain far away to simulate grass blades
+    terrainColor *= mix(1.0, mix(0.75, 1.2, grain), fade);
+    // magic value to darken the terrain to match grass being on it
+    terrainColor *= 0.81;
     // lightning model
     vec3 n = normalize(terrainNormal);
     vec3 v = normalize(-terrainPos);

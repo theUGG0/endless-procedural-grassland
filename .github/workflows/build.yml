@@ -19,7 +19,7 @@ jobs:
             configure: build-config-win
             build: win-build
             bin: Endless_Grassland.exe
-            extra: -DVCPKG_TARGET_TRIPLET=x86-windows-static -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded # Claude helped debug this
+            extra: -DVCPKG_TARGET_TRIPLET=x64-windows-static -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded # Claude helped debug this
           - os: ubuntu-latest
             configure: build-config-unix
             build: unix-build

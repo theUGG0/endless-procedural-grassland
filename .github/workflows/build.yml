@@ -27,9 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Point VCPKG_ROOT at the runner's vcpkg
+      - name: Set up vcpkg
         shell: bash
-        run: echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+        run: |
+          git clone https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
 
       - name: MSVC x86 environment
         if: runner.os == 'Windows'

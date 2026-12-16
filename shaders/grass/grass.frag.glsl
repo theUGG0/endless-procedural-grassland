@@ -18,7 +18,7 @@ void main(void) {
     vec3 n = normalize(bladeNormal);
     vec3 l = normalize(-(mat3(viewMatrix) * dirLightPosition));
 
-    vec3 ambient = 0.1f * interpolatedColor;
+    vec3 ambient = 0.2f * interpolatedColor;
     vec3 diffuse = max(0.0, dot(n, l)) * interpolatedColor; 
 
     fragColor = vec4(vec3(ambient + diffuse), 1.0);

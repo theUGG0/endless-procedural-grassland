@@ -44,7 +44,7 @@ void main(void) {
     vec3 h = normalize(l+v);
     float s = 400.0;
 
-    vec3 ambient = 0.1f * terrainColor;
+    vec3 ambient = 0.2f * terrainColor;
     vec3 diffuse = max(0.0, dot(n, l)) * terrainColor; 
     // vec3 specular = vec3(pow(max(0.0, dot(n, h)), s));
 

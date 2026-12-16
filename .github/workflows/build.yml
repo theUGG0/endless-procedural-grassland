@@ -52,10 +52,18 @@ jobs:
       - name: Build
         run: cmake --build --preset ${{ matrix.build }}
 
+      - name: Stage release files
+        shell: bash
+        run: |
+          mkdir stage
+          cp build/${{ matrix.bin }} stage/
+          cp -r assets stage/
+          cp -r shaders stage/
+
       - uses: actions/upload-artifact@v4
         with:
           name: grassland-${{ runner.os }}
-          path: build/${{ matrix.bin }}
+          path: stage/
     
   release:
     needs: build
@@ -67,7 +75,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          merge-multiple: true
+      - run: |
+          chmod +x dist/grassland-Linux/Endless_Grassland
+          cd dist && for d in */; do (cd "$d" && zip -r "../${d%/}.zip" .); done
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
+          files: dist/*.zip

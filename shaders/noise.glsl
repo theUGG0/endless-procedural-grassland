@@ -1,4 +1,7 @@
 
+const vec3 BASE_COLOR = vec3(0.38, 0.62, 0.18); // Dark Green
+const vec3 TIP_COLOR = vec3(0.45, 0.68, 0.20); // Light green
+
 uint PCGHash(uint rng_state)
 {
     // gotten from https://www.shadertoy.com/view/ctj3Wc
@@ -51,4 +54,12 @@ float fBm_noise (vec2 coords, int octaves, float amplitude){
     }
 
     return value / amp_sum;
+}
+
+vec3 field_color(vec2 xz) {
+    float noise = fBm_noise(xz * 0.02, 4, 0.5);
+
+    vec3 color = mix(BASE_COLOR, TIP_COLOR, noise);
+
+    return color;
 }

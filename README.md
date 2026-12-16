@@ -10,7 +10,9 @@ G - Toggle grass rendering
 
 T - Toggle tesselation
 
-v - Toggle Flycam/Walkcam
+V - Toggle Flycam/Walkcam
+
+J - Toggle between pixel noise and rendered far-away grass
  
 ## Building
 CMake is used as the build system and vcpkg for package management.

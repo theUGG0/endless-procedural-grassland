@@ -33,3 +33,10 @@ cmake --build --preset unix-build
 ``` 
 
 The binary will be at `build/Endless_Grassland`
+
+To make a release, add a tag and push it to origin (replace X-s with version numbers)
+```sh
+git tag vX.X
+git push origin vX.X
+```
+After this a github action should run that builds it and adds the binaries under releases

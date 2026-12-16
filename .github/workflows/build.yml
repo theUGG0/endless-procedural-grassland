@@ -47,7 +47,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xorg-dev libglu1-mesa-dev pkg-config
 
       - name: Configure
-        run: cmake --preset ${{ matrix.configure }} -DCMAKE_BUILD_TYPE=Release ${{ matrix.extra }}
+        run: cmake --preset ${{ matrix.configure }} -DCMAKE_BUILD_TYPE=Release -DPORTABLE_PATHS=ON ${{ matrix.extra }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.build }}

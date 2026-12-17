@@ -1,3 +1,5 @@
+#pragma once
+
 /**
  * MTAT.03.015 Computer Graphics.
  * Shader configuration utility routines.

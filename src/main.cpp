@@ -32,23 +32,7 @@ bool SHOW_TERRAIN_POLYGONS = false;
 bool RENDER_GRASS = true;
 bool DISTANCE_CUTOFF = true;
 
-// Terrain variables
-const int CHUNK_VIEW_DISTANCE = 2;
-const int SIZE_OF_CHUNK = 100.0;
-
-// Camera variables
-const float GRAVITY = -15.0;
-const float CAMERA_HEIGHT = 1.0; // How "tall" the camera is
-glm::vec3 cameraVelocity = glm::vec3(0.0, 0.0, 0.0);
-bool onGround = false;
-
 const float BLADE_DRAW_MAX_DIST = 60.0f;
-
-//---------- Forward Declarations ----------//
-void drawCube();
-// void drawGrassBlade(float x, float y, float z);
-void drawGrassBlade();
-
 
 struct Plane {
   glm::vec3 n;
@@ -58,10 +42,6 @@ struct Plane {
 std::unordered_map<glm::ivec2, TerrainChunk> chunkMap; // Store Chunks and by X and Y chunk coords
 
 int chunkIndexCount; // Stores index count for 1 chunk
-GLuint cubeVAO;
-GLuint grassBladeVAO;
-GLuint instanceVBO;
-
 Model grassModel;
 
 Camera mainCamera(
@@ -105,91 +85,6 @@ static void cursor_callback(GLFWwindow *window, double new_pos_x, double new_pos
   mousePosY = new_pos_y;
 }
 
-// Process input with delta time. Using OS KeyCallbacks behaves
-// like typing so we dont want that for movement
-static void processFly(GLFWwindow* win, float delta_time) {
-  float moveSpeed = 50.0f * delta_time;
-  if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
-    moveSpeed *= 2.0;
-  }
-  if (glfwGetKey(win, GLFW_KEY_W) == GLFW_PRESS) {
-    mainCamera.move(glm::vec3(0.0, 0.0, -1.0 * moveSpeed));
-  }
-  if (glfwGetKey(win, GLFW_KEY_S) == GLFW_PRESS) {
-    mainCamera.move(glm::vec3(0.0, 0.0, 1.0 * moveSpeed));
-  }
-  if (glfwGetKey(win, GLFW_KEY_A) == GLFW_PRESS) {
-    mainCamera.move(glm::vec3(-1.0 * moveSpeed, 0.0, 0.0));
-  }
-  if (glfwGetKey(win, GLFW_KEY_D) == GLFW_PRESS) {
-    mainCamera.move(glm::vec3(1.0 * moveSpeed, 0.0, 0.0));
-  }
-}
-
-//Process Fly, but with gravity and collision check against ground
-static void processWalk(GLFWwindow* win, float delta_time) {
-    float acceleration = 50.0f;
-    float maxSpeed = 20.0f; // Due to friction always being applied, accel has to be real high to even reach this
-    float jumpSpeed = 10.0f;
-    float friction = 20.0f;
-    glm::vec3 direction = glm::vec3(0.0);
-    
-
-    if (glfwGetKey(win, GLFW_KEY_LEFT_SHIFT)) {
-        acceleration *= 2.0;
-        maxSpeed *= 2.0;
-    }
-
-    glm::vec3 originalForward = mainCamera.getForward();
-    glm::vec3 forward = glm::normalize(glm::vec3(originalForward.x, 0.0, originalForward.z)); // Scrap the Y, so we cant fly
-    glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0, 1.0, 0.0)));
-    
-    if (glfwGetKey(win, GLFW_KEY_W) == GLFW_PRESS) direction += forward;
-    if (glfwGetKey(win, GLFW_KEY_S) == GLFW_PRESS) direction -= forward;
-    if (glfwGetKey(win, GLFW_KEY_D) == GLFW_PRESS) direction += right;
-    if (glfwGetKey(win, GLFW_KEY_A) == GLFW_PRESS) direction -= right;
-    if (glm::length(direction) > 0.0f) direction = glm::normalize(direction);
-
-    bool hasInput = 0.0f < glm::length(direction);
-    if (onGround) {
-      
-      // Calculate new cameraVelocity
-      glm::vec3 horizontalVelocity = glm::vec3(cameraVelocity.x, 0.0, cameraVelocity.z);
-      horizontalVelocity += direction * acceleration * delta_time; 
-    
-      // Dont go over speed limit
-      if (glm::length(horizontalVelocity) >= maxSpeed)
-        horizontalVelocity = glm::normalize(horizontalVelocity) * maxSpeed;
-      // Add friction to the movement to make it less glidy
-      horizontalVelocity *= std::max(0.0f, 1.0f - (hasInput ? friction * 0.3f : friction) * delta_time);
-
-      // If on the ground, add the movement
-      cameraVelocity.x = horizontalVelocity.x;
-      cameraVelocity.z = horizontalVelocity.z;
-
-      // Jump
-      if (glfwGetKey(win, GLFW_KEY_SPACE) == GLFW_PRESS) {
-          cameraVelocity.y = jumpSpeed;
-          onGround = false;
-      }
-    }
-
-    cameraVelocity.y += GRAVITY * delta_time;    
-    glm::vec3 newPos = mainCamera.getPosition() + cameraVelocity * delta_time;
-
-    float groundY = terrainHeight(newPos.x, newPos.z) + CAMERA_HEIGHT;
-    float fallingEpsilon = 0.1f; // Without this, you constantly start falling, making controls feel horrible
-    if (newPos.y <= groundY) {
-      newPos.y = groundY;
-      if (cameraVelocity.y < 0.0f) cameraVelocity.y = 0.0f;
-      onGround = true;
-    } else if ((newPos.y - groundY) > fallingEpsilon) {
-      onGround = false;
-    }
-    
-    // Move camera
-    mainCamera.lookAt(newPos, newPos + originalForward, glm::vec3(0.0, 1.0, 0.0));
-}
     
 
 static Plane makePlane(glm::vec4 p) {
@@ -222,10 +117,6 @@ static bool aabbVisible(const Plane planes[6], const glm::vec3& center, const gl
       return false;
   }
   return true;
-}
-
-
-void setupGrassBuffer() {
 }
 
 // Loads grass blade model into a buffer
@@ -292,7 +183,6 @@ void drawChunksCulled() {
   Plane planes[6];
   extractFrustrumPlanes(vp, planes);
 
-  const float TERRAIN_VERTEX_Y_AMPLITUDE = 80.0f;
   const float halfSize = SIZE_OF_CHUNK * 0.5f;
 
   uint chunksDrawn = 0;
@@ -311,7 +201,7 @@ void drawChunksCulled() {
     std::cout << chunksDrawn << '\n';
 }
 
-// THIS SHOULD NOT BE USED AND IS ONLY HERE FOR NOTES ON WHAT FEATURES IT HAD
+// WARNING: THIS SHOULD NOT BE USED AND IS ONLY HERE FOR NOTES ON WHAT FEATURES IT HAD
 static void drawTerrain(glm::vec3 cam_pos) {
   
   // Render generated chunks
@@ -391,7 +281,6 @@ int main(void) {
 
   // Init scene (Chunks and grass)
   loadGrassBlade();
-  setupGrassBuffer(); // Init the grass buffer for instanciated rendering ONCE
   updateChunks(); // Update chunks (including grass)
 
 
@@ -405,9 +294,9 @@ int main(void) {
     std::cout << "FPS:" << (1.0f / deltaTime) << '\n'; 
 
     if (!WALKING_CAM_ACTIVE) {
-      processFly(window, deltaTime);    
+      mainCamera.processFly(deltaTime);    
     } else {
-      processWalk(window, deltaTime);
+      mainCamera.processWalk(deltaTime);
     }
     
     
@@ -445,8 +334,10 @@ int main(void) {
     glfwSwapBuffers(renderctx.window);
     glfwPollEvents();
     // glfwWaitEvents();
+
   }
 
+  glfwDestroyWindow(window);
   glfwTerminate();
   exit(EXIT_SUCCESS);
 }

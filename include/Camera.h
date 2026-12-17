@@ -2,6 +2,11 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+// Camera variables
+const float GRAVITY = -15.0;
+const float CAMERA_HEIGHT = 3.0; // How "tall" the camera is
+const int CHUNK_VIEW_DISTANCE = 2;
+
 // Provides a convenient interface for interacting with the camera
 class Camera {
   public:
@@ -26,6 +31,11 @@ class Camera {
   // Move camera by vector in local XYZ
   void move(glm::vec3 move_by);
 
+  // Handles input and moves the camera as if flying
+  void processFly(float delta_time);
+  // Handles input and moves the camera as if walking
+  void processWalk(float delta_time);
+
   // Calculate the rotation of the camera via pitch and yaw
   void rotateCamera(float by_yaw, float by_pitch);
   
@@ -41,6 +51,7 @@ private:
   glm::vec3 position;
 
   glm::vec3 cameraVelocity = glm::vec3(0.0f);
+  bool onGround = false;
 
   float pitch = 0.0f;
   float yaw = 0.0f;

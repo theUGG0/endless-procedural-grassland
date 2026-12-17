@@ -28,10 +28,6 @@ public:
     RendererContext(RendererContext&&) = delete;
     RendererContext& operator=(const RendererContext&) = delete;
 
-    ~RendererContext() {
-       glfwDestroyWindow(window);
-    }
-
     // Access the singleton
     static RendererContext& get() {
         static RendererContext context;

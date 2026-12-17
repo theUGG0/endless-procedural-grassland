@@ -7,16 +7,6 @@
 #include <glm/glm.hpp>
 #include <stack>
 
-// Terrain Shader uniforms
-const float TERRAIN_SCALE = 120.0f; // Basically how subtle the mountains are: higher -> smoother
-const float TERRAIN_AMPLITUDE = 0.5f; // I didnt feel a practical difference in my testing
-const int TERRAIN_OCTAVES = 5; // How bumpy the terrain is
-const float TERRAIN_VERTEX_Y_AMPLITUDE = 80.0f;
-const float TERRAIN_EXPONENTATION = 4.0f; // How flat the terrain is
-
-const int SIZE_OF_CHUNK = 100.0;
-const int BLADES_PER_CHUNK = 100000;
-
 TerrainChunk::TerrainChunk(glm::vec3 origin_pos, float size, int divs): position{origin_pos}  {
     initVertexData(size, divs);
     initIndices(divs);

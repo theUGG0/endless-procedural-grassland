@@ -17,13 +17,17 @@ public:
   std::vector<GLuint> indices;
   GLuint terrainVAO;
   GLuint grassVBO;
-  std::vector<glm::vec3> grassPositions; // NOTE: Temporary, until i get code runnign
+
+  std::vector<glm::vec3> grassPositions;
+
+  float maxY = 0.0f;
+  float minY = 0.0f;
 
   // Consturct a chunk plane with a center position, size and amount of divisions
   TerrainChunk(glm::vec3 origin_pos, float size, int divs);
 
   // Draws Both the chunk and the grass on it
-  void draw();
+  void draw() const;
   
 private:
 
@@ -31,13 +35,13 @@ private:
   // Generation time would be like a million times faster
 
   // Generate the positions for the vertices of the plane
-  void initializeVertexData(float size, int divs);
+  void initVertexData(float size, int divs);
 
   // Generate the indices for the vertices of the plane
-  void initializeIndices(int divs);
+  void initIndices(int divs);
 
   // Generates the initial grass positions
-  void initializeGrassPositions();
+  void generateGrassPositions();
   
   // Upload the terrain data to a GPU buffer 
   void uploadTerrainBuffer();
@@ -46,8 +50,8 @@ private:
   void uploadGrassBuffer();
 
   // Render function helpers
-  void drawTerrain();
-  void drawGrass();
+  void drawTerrain() const;
+  void drawGrass() const;
 };
 
 // Sample the terrain noise at (x,z)

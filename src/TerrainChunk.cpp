@@ -18,16 +18,16 @@ const int SIZE_OF_CHUNK = 100.0;
 const int BLADES_PER_CHUNK = 100000;
 
 TerrainChunk::TerrainChunk(glm::vec3 origin_pos, float size, int divs): position{origin_pos}  {
-    initializeVertexData(size, divs);
-    initializeIndices(divs);
-    initializeGrassPositions();
+    initVertexData(size, divs);
+    initIndices(divs);
+    generateGrassPositions();
     uploadTerrainBuffer();
     uploadGrassBuffer();
 }
 
 // Based on this videos code https://www.youtube.com/watch?v=FKLbihqDLsg
 // Generate the positions for the vertices of the plane
-void TerrainChunk::initializeVertexData(float size, int divs) {
+void TerrainChunk::initVertexData(float size, int divs) {
     float triangleSide = size / divs;
     float halfSize = size / 2.0f; // Used to center the origin of the plane
     for (int row = 0; row < divs + 1; row++) {   
@@ -45,7 +45,7 @@ void TerrainChunk::initializeVertexData(float size, int divs) {
 
 // Based on this videos code https://www.youtube.com/watch?v=21gfE-zUym8&t=93s
 // Generate the indices for the vertices of the plane
-void TerrainChunk::initializeIndices(int divs) {
+void TerrainChunk::initIndices(int divs) {
     for (int row = 0; row < divs; row++) {
         for (int col = 0; col < divs; col++) {
             int bottomLeftIdxSqr = row * (divs + 1) + col;
@@ -100,12 +100,12 @@ void TerrainChunk::uploadGrassBuffer() {
     glBufferData(GL_ARRAY_BUFFER, grassPositions.size() * sizeof(glm::vec3), grassPositions.data(), GL_STATIC_DRAW);
 }
 
-void TerrainChunk::draw() {
+void TerrainChunk::draw() const {
     drawTerrain();
     drawGrass();
 }
 
-void TerrainChunk::drawTerrain() {
+void TerrainChunk::drawTerrain() const {
     RendererContext& renderctx = RendererContext::get();
   
     glUseProgram(renderctx.terrain_shader);
@@ -130,7 +130,7 @@ void TerrainChunk::drawTerrain() {
     glDrawElements(GL_PATCHES, indices.size(), GL_UNSIGNED_INT, 0);
 }
 
-void TerrainChunk::drawGrass() {
+void TerrainChunk::drawGrass() const {
     RendererContext& renderctx = RendererContext::get();
 
     // Activate shader and send model Matrix
@@ -147,7 +147,7 @@ void TerrainChunk::drawGrass() {
         GL_TRIANGLES, renderctx.grassModelIndexCount, GL_UNSIGNED_INT, nullptr, static_cast<GLsizei>(grassPositions.size()));
 }
 
-void TerrainChunk::initializeGrassPositions() {
+void TerrainChunk::generateGrassPositions() {
 
     // Fixed seed makes the grass layout repeatable between runs.
     std::mt19937 rng(12345);
@@ -155,12 +155,18 @@ void TerrainChunk::initializeGrassPositions() {
     // Distribute the grass from the middle of the chunk
     std::uniform_real_distribution<float> dist(-halfChunk, halfChunk);
 
-    // Generate all the grass positions
+    // Generate all the grass positions and find the chunks highest point
     for (int i = 0; i < BLADES_PER_CHUNK; ++i) {
         float grassX = dist(rng) + position.x;
         float grassZ = dist(rng) + position.z;
-        grassPositions.emplace_back(grassX, terrainHeight(grassX, grassZ), grassZ);
+        float grassY = terrainHeight(grassX, grassZ);
+        grassPositions.emplace_back(grassX, grassY, grassZ);
+
+        // Find the highest point on this chunk
+        if (grassY > maxY) maxY = grassY;
+        if (grassY < minY) minY = grassY;
     }
+    maxY += 2.0f; // A little bit of leeway for the grass blades
 }
 
 float terrainHeight(float x, float z) {

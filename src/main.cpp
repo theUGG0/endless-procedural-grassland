@@ -285,8 +285,8 @@ void updateChunks() {
 }
 
 
-// TODO: Remove per draw call data sending and render less grass in the distance
-void drawGrass() {
+// TODO: There is a bug here resulting in more chunks being rendered than are visible 
+void drawChunksCulled() {
   
   const glm::mat4 vp = mainCamera.getProjection() * mainCamera.getView();
   Plane planes[6];
@@ -294,33 +294,24 @@ void drawGrass() {
 
   const float TERRAIN_VERTEX_Y_AMPLITUDE = 80.0f;
   const float halfSize = SIZE_OF_CHUNK * 0.5f;
-  const float halfHeight = TERRAIN_VERTEX_Y_AMPLITUDE * 0.5f;
-  
-  std::vector<glm::vec3> visible;
 
+  uint chunksDrawn = 0;
   for (const auto& [chunkPos, chunk] : chunkMap) {
-    if (chunk.grassPositions.empty())
-      continue;
- 
     // chunkPos is a 2D grid index (x, y -> world X, Z),
     // and the chunk's origin is its middle point 
-    const glm::vec3 center(chunkPos.x * SIZE_OF_CHUNK, halfHeight, chunkPos.y * SIZE_OF_CHUNK);
+    const float halfHeight = (chunk.maxY - chunk.minY) * 0.5f;
+    const glm::vec3 center(chunkPos.x * SIZE_OF_CHUNK, chunk.minY + halfHeight, chunkPos.y * SIZE_OF_CHUNK);
     const glm::vec3 extents(halfSize, halfHeight, halfSize);
  
-    if (aabbVisible(planes, center, extents))
-      visible.insert(visible.end(), chunk.grassPositions.begin(), chunk.grassPositions.end()); // Insert all the grass positions of that chunk
+    if (aabbVisible(planes, center, extents)) {
+       chunk.draw();// draw that chunk
+       chunksDrawn++;
+    }
   }
-  
-  // TODO: Right now this is sending data on each draw call
-  // We could just send all the grass data for a chunk once on chunk creation, and then let culling decide which of that data to use
-  glBindBuffer(GL_ARRAY_BUFFER, instanceVBO);
-  glBufferData(GL_ARRAY_BUFFER,
-               visible.size() * sizeof(glm::vec3),
-               visible.data(),
-               GL_DYNAMIC_DRAW);
+    std::cout << chunksDrawn << '\n';
 }
 
-
+// THIS SHOULD NOT BE USED AND IS ONLY HERE FOR NOTES ON WHAT FEATURES IT HAD
 static void drawTerrain(glm::vec3 cam_pos) {
   
   // Render generated chunks
@@ -347,18 +338,9 @@ static void drawTerrain(glm::vec3 cam_pos) {
   }
 }
 
-static void render(GLFWwindow *window) {
-  RendererContext& renderctx = RendererContext::get();
-  
+static void render() {
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-  glm::vec3 camPos = mainCamera.getPosition();
-  
-  glUseProgram(renderctx.terrain_shader);
-  drawTerrain(camPos);
-  glUseProgram(renderctx.grass_shader);
-  if (RENDER_GRASS) {
-    drawGrass();
-  }
+  drawChunksCulled();
 }
 
 int main(void) {
@@ -458,7 +440,7 @@ int main(void) {
     else
       renderctx.grass_shader.uniform1f("bladeMaxDist", 1e6);
     
-    render(renderctx.window);
+    render();
 
     glfwSwapBuffers(renderctx.window);
     glfwPollEvents();
